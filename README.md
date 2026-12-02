@@ -15,13 +15,13 @@ npm run dev
 
 ## 启用真实生成
 
-复制 .env.example 为 .env.local，填入 MODELSCOPE_API_KEY，再重启服务。MODELSCOPE_MODEL 默认 deepseek-ai/DeepSeek-V4.1-Flash-1017。模型接收需求、当前 HTML 与业务字段结构。API 按滚动 24 小时限制全站和匿名会话生成次数，失败调用也占用额度。默认分别为 300 与 30，每次最多输出 6000 个 token。
+复制 .env.example 为 .env.local，填入 MODELSCOPE_API_KEY，再重启服务。MODELSCOPE_MODEL 默认 deepseek-ai/DeepSeek-V4.1-Flash-1017。模型接收需求、当前 HTML 与业务字段结构。API 按滚动 24 小时限制全站和匿名会话生成次数，失败调用也占用额度。默认分别为 300 与 30。生成使用 ModelScope 的默认输出额度，模型截断时以更简洁的生成指令自动重试一次。
 
 ## Supabase 与部署
 
 1. 在新的 Supabase 数据库运行 schema.sql。四张表启用 RLS；浏览器通过 Next.js 调用，服务端使用有表访问权限的数据库连接。
 2. 设置 DATABASE_URL 为该数据库带 TLS 的 PostgreSQL 连接字符串。部署到 Vercel 时可使用 Supabase 的事务连接池。
-3. 将本目录作为 Next.js 项目根目录，配置 DATABASE_URL、MODELSCOPE_API_KEY 和可选的模型及额度变量。构建命令为 npm run build。模型调用超时为 80 秒，请保证托管环境支持对应请求时长。
+3. 将本目录作为 Next.js 项目根目录，配置 DATABASE_URL、MODELSCOPE_API_KEY 和可选的模型及额度变量。构建命令为 npm run build。一次生成含重试共用 100 秒超时，请保证托管环境支持对应请求时长。
 4. 用全新浏览器会话测试公网入口。项目通过随机 HttpOnly cookie 绑定，数据库只存令牌摘要。清除 cookie 后无法找回原项目。
 
 ## 验收

@@ -29,3 +29,6 @@ create table if not exists atoms_publications (
   seed jsonb not null
 );
 alter table atoms_publications enable row level security;
+alter table versions add column if not exists project_files jsonb;
+alter table versions add column if not exists preview_url text;
+alter table versions add column if not exists runtime_started_at timestamptz;

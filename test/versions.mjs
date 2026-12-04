@@ -35,4 +35,16 @@ test('candidate snapshots, ownership, conflicts, rollback and adoption',async()=
   await call('fail',{version:failed.id,error:'模型超时'});
   await assert.rejects(call('output',{version:failed.id,html:'late'}));
   assert.equal((await call('state')).candidate,null);
+  const history=await call('history');
+  assert.deepEqual(new Set(history.map(v=>v.id)),new Set([first.id,next.id]));
+  assert.equal((await call('export',{version:first.id})).html,'first');
+  await assert.rejects(call('export',{version:trial}));
+  await assert.rejects(call('restore',{version:first.id,base:first.id}));
+  const restored=await call('restore',{version:first.id,base:next.id});
+  assert.notEqual(restored.id,first.id);
+  assert.deepEqual(await read(restored.id),['a','b','c']);
+  await set(restored.id,['restored-edit']);
+  const restoredAgain=await call('restore',{version:first.id,base:restored.id});
+  assert.deepEqual(await read(restoredAgain.id),['a','b','c']);
+
 });

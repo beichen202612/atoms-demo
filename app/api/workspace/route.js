@@ -1,9 +1,10 @@
 import {randomBytes,createHash} from 'node:crypto';
 import {NextResponse} from 'next/server';
 import {workspace,Problem} from '../../../lib/store.mjs';
-import {generate} from '../../../lib/generate.mjs';
+import {startProjectSandbox} from '../../../lib/project-sandbox.mjs';
+import {generate,generateReactProject} from '../../../lib/generate.mjs';
 export const runtime='nodejs';
-export const maxDuration=120;
+export const maxDuration=180;
 export async function POST(req){
   const response=(data,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
   if(req.headers.get('origin') && (URL.canParse(req.headers.get('origin')) ? new URL(req.headers.get('origin')).host : null)!==req.headers.get('host')) return response({error:'来源无效'},403);
@@ -20,15 +21,28 @@ export async function POST(req){
     if(a.action==='generate'){
       const candidate=await workspace(owner,{...a,action:'begin'});
       try{
-        const html=await generate({...candidate,prompt:a.prompt});
-        await workspace(owner,{project:a.project,version:candidate.id,action:'output',html});
+        const output={project:a.project,version:candidate.id,action:'output'};
+        if(candidate.files || a.react===true){
+          output.files=await generateReactProject({prompt:a.prompt,files:candidate.files});
+          const runtime=await startProjectSandbox(output.files);
+          try { await workspace(owner,{...output,url:runtime.url}); }
+          catch(error){await runtime.sandbox.stop().catch(()=>{});throw error}
+        }else{
+          output.html=await generate({...candidate,prompt:a.prompt});
+          await workspace(owner,output);
+        }
       } catch(err){
         await workspace(owner,{project:a.project,version:candidate.id,action:'fail',error:err.message});
         throw new Problem(err.message,422);
       }
       result={version:candidate.id};
+    } else if(a.action==='start-runtime') {
+      const {files}=await workspace(owner,{...a,action:'runtime'});
+      const runtime=await startProjectSandbox(files);
+      try { result=await workspace(owner,{...a,action:'runtime-ready',url:runtime.url}); }
+      catch(error){await runtime.sandbox.stop().catch(()=>{});throw error}
     } else {
-      if(!['list','create','state','get','set','adopt','discard','fail','publish'].includes(a.action)) throw new Problem('未知操作',400);
+      if(!['list','create','state','get','set','adopt','discard','fail','publish','history','restore','export'].includes(a.action)) throw new Problem('未知操作',400);
       result=await workspace(owner,a);
     }
     const res=response({result,mode:process.env.MODELSCOPE_API_KEY?'AI 生成':'离线待办示例'});

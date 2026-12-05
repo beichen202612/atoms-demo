@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import Preview from './Preview';
 import ReactPreview from './ReactPreview';
+import usePreviewRenewal from './usePreviewRenewal';
 import {withReactStorage} from '../lib/react-storage.mjs';
 import {strToU8,zipSync} from 'fflate';
 import {projectManifest} from '../lib/project-manifest.mjs';
@@ -43,6 +44,14 @@ export default function Studio({id,live}){
     timer=setTimeout(poll,1500);
     return ()=>{active=false;clearTimeout(timer)};
   },[busy,candidate?.status]);
+  async function restartPreview(){
+    if(lock.current||health.pending||!preview?.react)return;
+    lock.current=true;work(true);report('');
+    try{await api('start-runtime',{project:id,version:preview.id});await load()}
+    catch(e){report(e.message)}
+    finally{lock.current=false;work(false)}
+  }
+  const previewExpired=usePreviewRenewal(preview?.preview_url,preview?.runtime_started_at,restartPreview,busy);
   async function decide(action,message,force=false){
     if(!candidate||(!force&&lock.current))return;
     if(action==='adopt'&&(health.pending||(!candidate.react&&health.failed)))return;
@@ -117,13 +126,7 @@ export default function Studio({id,live}){
   {state?.slug&&<div className="publication"><a href={'/p/'+state.slug} target="_blank" rel="noreferrer">打开作品 ↗</a><button className="quiet" onClick={copyLink}>{copied?'已复制':'复制公开链接'}</button></div>}
   {err&&<div className="notice" role="alert">{err} {repair&&<button disabled={busy} onClick={retry}>舍弃本次试用并修订</button>}</div>}
   <div className="surface" inert={busy||candidate?.status==='generating'?true:undefined}>{preview?.react?<div className="frame">
-    {preview.preview_url?<ReactPreview title="React 应用预览" url={preview.preview_url} project={id} version={preview.id} lock={lock} onError={report} onPending={pending=>setHealth(h=>({...h,pending}))}/>:<p>此 React 版本需要启动沙箱预览。</p>}
-    <button className="quiet" disabled={busy} onClick={async()=>{
-      if(lock.current)return;
-      lock.current=true;work(true);report('');
-      try{await api('start-runtime',{project:id,version:preview.id});await load()}
-      catch(e){report(e.message)}
-      finally{lock.current=false;work(false)}
-    }}>{preview.preview_url?'重新启动预览':'启动预览'}</button>
+    {preview.preview_url&&!previewExpired&&!busy?<ReactPreview title="React 应用预览" url={preview.preview_url} project={id} version={preview.id} lock={lock} onError={report} onPending={pending=>setHealth(h=>({...h,pending}))}/>:<p>{busy?'正在准备预览…':'此 React 版本需要启动沙箱预览。'}</p>}
+    <button className="quiet" disabled={busy} onClick={restartPreview}>{preview.preview_url?'重新启动预览':'启动预览'}</button>
   </div>:preview?<Preview key={preview.id} project={id} version={preview} lock={lock} onStatus={h=>setHealth({...h,version:preview.id})} onReady={()=>{}} onError={runtimeError}/>:<p>{busy?'正在生成应用…':'生成后将在这里预览'}</p>}</div></section></main>
 }

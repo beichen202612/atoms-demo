@@ -25,7 +25,7 @@ export async function POST(req){
         if(candidate.files || a.react===true){
           output.files=await generateReactProject({prompt:a.prompt,files:candidate.files});
           const runtime=await startProjectSandbox(output.files);
-          try { await workspace(owner,{...output,url:runtime.url}); }
+          try { await workspace(owner,{...output,url:runtime.url,startedAt:runtime.startedAt}); }
           catch(error){await runtime.sandbox.stop().catch(()=>{});throw error}
         }else{
           output.html=await generate({...candidate,prompt:a.prompt});
@@ -39,7 +39,7 @@ export async function POST(req){
     } else if(a.action==='start-runtime') {
       const {files}=await workspace(owner,{...a,action:'runtime'});
       const runtime=await startProjectSandbox(files);
-      try { result=await workspace(owner,{...a,action:'runtime-ready',url:runtime.url}); }
+      try { result=await workspace(owner,{...a,action:'runtime-ready',url:runtime.url,startedAt:runtime.startedAt}); }
       catch(error){await runtime.sandbox.stop().catch(()=>{});throw error}
     } else {
       if(!['list','create','state','get','set','adopt','discard','fail','publish','history','restore','export'].includes(a.action)) throw new Problem('未知操作',400);

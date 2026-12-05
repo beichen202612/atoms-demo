@@ -1,6 +1,8 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import Preview from './Preview';
+import ReactPreview from './ReactPreview';
+import {withReactStorage} from '../lib/react-storage.mjs';
 import {strToU8,zipSync} from 'fflate';
 import {projectManifest} from '../lib/project-manifest.mjs';
 import {api} from '../lib/client';
@@ -43,7 +45,7 @@ export default function Studio({id,live}){
   },[busy,candidate?.status]);
   async function decide(action,message,force=false){
     if(!candidate||(!force&&lock.current))return;
-    if(action==='adopt'&&!candidate.react&&(health.pending||health.failed))return;
+    if(action==='adopt'&&(health.pending||(!candidate.react&&health.failed)))return;
     lock.current=true;work(true);
     try{await api(action,{project:id,version:candidate.id,error:message});await load();report(message||'')}
     catch(e){report(e.message)}
@@ -87,7 +89,7 @@ export default function Studio({id,live}){
         setHistory(null);await load();
       }else{
         const {html,files}=await api('export',{project:id,version:(history&&selected)||current.id});
-        const entries=files&&{...files,'package.json':JSON.stringify(projectManifest,null,2),'README.md':'Install Node.js 24, then run npm install, npm run build and npm start. Open http://localhost:3000.'};
+        const entries=files&&{...withReactStorage(files),'package.json':JSON.stringify(projectManifest,null,2),'README.md':'Install Node.js 24, then run npm install, npm run build and npm start. Open http://localhost:3000.'};
         const content=entries?zipSync(Object.fromEntries(Object.entries(entries).map(([path,source])=>[path,strToU8(source)]))):html;
         const url=URL.createObjectURL(new Blob([content],{type:files?'application/zip':'text/html;charset=utf-8'}));
         const anchor=document.createElement('a');
@@ -104,7 +106,7 @@ export default function Studio({id,live}){
   return <main className="studio"><aside><small>{live?'AI 生成':'离线待办示例'}</small><h2>{state?.title||'项目工作台'}</h2><div className="history">{state?.messages.map((m,i)=><article key={i} className={m.role}><strong>{m.role==='user'?'你':'Studio'}</strong><p>{m.content}</p></article>)}</div>
   <form onSubmit={e=>{e.preventDefault();generate(prompt,state.current,undefined,sessionStorage.getItem('react:'+id)==='1')}}><textarea aria-label="修改要求" placeholder={current?'描述下一处修改…':'描述应用需求…'} value={prompt} maxLength={2400} onChange={e=>edit(e.target.value)}/><button disabled={!state||busy||!!candidate||!prompt.trim()||health.pending>0}>{current?'生成候选版':'生成应用'} ↗</button></form>
   {current&&!candidate&&!live&&<button className="quiet" onClick={()=>edit('给任务增加优先级，高优先级排在前面')}>试试添加优先级</button>}</aside>
-  <section className="canvas"><div className="bar"><strong>应用预览</strong><small>{candidate?.status==='generating'||(busy&&!candidate)?'处理中':candidate?'候选试用':current?'当前版本':'等待生成'}</small>{current&&!current.react&&!candidate&&<button title="公开当前应用及其现有数据的副本" disabled={busy||health.pending>0||health.failed||!health.ready} onClick={publish}>{state.slug?'重新发布':'发布'}</button>}{candidate&&<div><button className="quiet" disabled={busy&&candidate.status!=='generating'} onClick={()=>decide('discard',null,candidate.status==='generating')}>放弃</button> <button disabled={busy||(!candidate.react&&(!health.ready||health.version!==candidate.id||health.pending>0||health.failed))||candidate.status!=='preview'} onClick={()=>decide('adopt')}>采用</button></div>}</div>
+  <section className="canvas"><div className="bar"><strong>应用预览</strong><small>{candidate?.status==='generating'||(busy&&!candidate)?'处理中':candidate?'候选试用':current?'当前版本':'等待生成'}</small>{current&&!candidate&&<button title={current.react?"公开当前版本的 React 全栈预览":"公开当前应用及其现有数据的副本"} disabled={busy||(!current.react&&(health.pending>0||health.failed||!health.ready))} onClick={publish}>{state.slug?'重新发布':'发布'}</button>}{candidate&&<div><button className="quiet" disabled={busy&&candidate.status!=='generating'} onClick={()=>decide('discard',null,candidate.status==='generating')}>放弃</button> <button disabled={busy||health.pending>0||(!candidate.react&&(!health.ready||health.version!==candidate.id||health.failed))||candidate.status!=='preview'} onClick={()=>decide('adopt')}>采用</button></div>}</div>
   {current&&<div className="publication">
     <button className="quiet" disabled={busy} onClick={()=>history?setHistory(null):versionAction('history')}>历史版本</button>
     {history&&<><select aria-label="选择历史版本" value={selected} onChange={e=>selectVersion(e.target.value)}>
@@ -115,7 +117,7 @@ export default function Studio({id,live}){
   {state?.slug&&<div className="publication"><a href={'/p/'+state.slug} target="_blank" rel="noreferrer">打开作品 ↗</a><button className="quiet" onClick={copyLink}>{copied?'已复制':'复制公开链接'}</button></div>}
   {err&&<div className="notice" role="alert">{err} {repair&&<button disabled={busy} onClick={retry}>舍弃本次试用并修订</button>}</div>}
   <div className="surface" inert={busy||candidate?.status==='generating'?true:undefined}>{preview?.react?<div className="frame">
-    {preview.preview_url?<iframe title="React 应用预览" sandbox="allow-scripts allow-forms allow-same-origin" src={preview.preview_url}/>:<p>此 React 版本需要启动沙箱预览。</p>}
+    {preview.preview_url?<ReactPreview title="React 应用预览" url={preview.preview_url} project={id} version={preview.id} lock={lock} onError={report} onPending={pending=>setHealth(h=>({...h,pending}))}/>:<p>此 React 版本需要启动沙箱预览。</p>}
     <button className="quiet" disabled={busy} onClick={async()=>{
       if(lock.current)return;
       lock.current=true;work(true);report('');

@@ -46,3 +46,11 @@ npm run dev
 启用模型服务后，工作台的「创建应用」入口通过 ModelScope 生成 React/Vite 页面和 Node.js 后端，使用 Vercel Sandbox 构建前端并启动后端。Vercel 部署通过项目 OIDC 认证。本地联调需拉取有效的开发 OIDC，并使用 Node.js 22.19 或以上版本。升级已有数据库时，在运行新版本前应用 migrations/002-react-projects.sql。
 
 生成的源码随版本保存在数据库，可恢复已采用的版本，并下载含 package.json 的 ZIP。沙箱预览会话持续 10 分钟，可按需重启。生成后端在沙箱内写入的状态随会话结束而清除。已有 HTML 应用仍可使用原来的预览、存储和发布功能。
+
+React 项目也可在 Studio 点击「发布」。访客打开固定链接后点击「启动预览」，共享该发布版本的临时后端。升级已有数据库时需应用 migrations/003-react-publications.sql。
+
+### React 业务存储
+
+React 页面可调用 `await window.AtomsStore.get(key)` 和 `await window.AtomsStore.set(key, value)`。键最大 80 字符，值为 JSON，单值最大 32 KiB。缺失键返回 null。应等待写入成功后更新保存状态。
+
+Studio 通过宿主桥接将数据保存到 Supabase 的版本数据表。生成候选时复制数据，采用时切换副本，恢复历史时复制所选版本的数据。公开预览把业务数据保存在各访客自己的浏览器中，按公开链接隔离。公开后端计算服务共享，生成的业务 API 应保持无状态。导出的工程直接打开时使用当前浏览器的本地存储。

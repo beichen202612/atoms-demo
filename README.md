@@ -1,56 +1,79 @@
 # Atoms Studio
 
-一个支持候选试用的单页应用生成工作台。输入需求建立项目，再用自然语言修改应用。每个候选拥有自己的业务数据副本；采用时切换当前版本，放弃时继续使用原来的代码与数据。
+Atoms Studio 将自然语言需求生成可运行的 React + Node.js 应用。前端构建和后端服务运行在 Vercel Sandbox 中。修改先进入候选试用，可采用、放弃或恢复历史版本。作品可以通过固定链接分享，也可以导出为独立工程。
+
+- [在线工作台](https://atoms-demo-bice.vercel.app)
+- [公开计数器示例](https://atoms-demo-bice.vercel.app/p/d93d69d5-cd69-4331-83eb-09547651739b)
+- [V3 实现方案](docs/Atoms-Demo-实现方案V3.md) · [V3 实现说明](docs/Atoms-Demo-V3-实现说明.md)
+
+## 快速体验
+
+1. 在首页输入「做一个运动打卡应用，能按运动类型记录打卡」，点击「创建应用」。线上默认生成 React 前端和 Node.js 后端。
+2. 保存一条记录，再用对话提出修改。候选版继承当前版本的业务数据，可先试用，再点击「采用」或「放弃」。
+3. 打开「历史版本」，选择任意已采用版本并恢复。恢复会创建一个新的当前版本，复制所选版本的源码和保存的数据。点击「启动预览」可重新构建并运行它。
+4. 从当前版本点击「发布」并复制公开链接。访客进入后点击「启动预览」。重新发布会把同一个链接更新为新的源码快照。
+5. 点击「导出源码」下载当前或选中的历史版本。React 版本导出 ZIP，包括前后端代码、依赖清单和启动说明。已有 HTML 版本支持原有预览、发布和 HTML 下载。
+
+## 架构与数据
+
+Next.js 工作台向 ModelScope 请求工程文件。默认模型为 `deepseek-ai/DeepSeek-V4.1-Flash-1017`，输出额度由 ModelScope 决定。Vercel Sandbox 在独立微虚拟机中安装固定依赖、运行 Vite 构建，并启动生成的 Node.js 服务。安装阶段的出站网络仅限 npm registry，安装脚本禁用，构建与运行阶段禁用出站网络。
+
+Supabase 保存项目、匿名会话归属、对话、版本和 Studio 业务数据。Studio 通过 HttpOnly Cookie 识别项目所有者。清除 Cookie 后，本浏览器将失去该匿名项目的编辑入口。
+
+| 场景 | `window.AtomsStore` 数据位置 |
+| --- | --- |
+| Studio 当前版和候选版 | Supabase，按版本隔离。候选版基于生成时的快照。 |
+| React 公开作品 | 访客浏览器，按公开链接隔离。刷新可恢复。 |
+| 解压运行的 React 工程 | 当前浏览器的本地存储。 |
+
+生成的 React 页面可调用 `await window.AtomsStore.get(key)` 和 `await window.AtomsStore.set(key, value)`。键最多 80 字符，单个 JSON 值最多 32 KiB。缺失键返回 `null`。界面应等待写入确认。公开访客共享后端计算服务，生成的 Node.js API 应保持无状态。访客数据可在同一浏览器恢复，跨设备访客同步尚未实现。
+
+沙箱每次运行 10 分钟。Studio 和公开作品页在会话接近 9 分钟时自动申请续启，切回标签页时也会检查。运行中的后端进程和沙箱本地文件随会话结束清除，通过 `AtomsStore` 保存的数据可在新会话中恢复。
 
 ## 本地启动
 
-使用 Node.js 22 和 npm，在本目录执行：
+要求 Node.js 22.19 或更新版本，推荐 Node.js 24。
 
-```sh
+~~~sh
 npm ci
+cp .env.example .env.local
 npm run dev
-```
+~~~
 
-打开 http://localhost:3000 。默认使用磁盘上的嵌入式 PostgreSQL（PGlite，目录为 .atoms-data），重启后可用同一浏览器继续项目。本地模式限单进程。无模型密钥时，首页标记“离线待办示例”；支持的示例操作为创建待办和添加优先级。
+打开 [本地工作台](http://localhost:3000)。省略 `DATABASE_URL` 时，单进程本地开发使用磁盘上的 PGlite。省略 `MODELSCOPE_API_KEY` 时，首页提供离线待办示例。
 
-## 启用真实生成
+启用 React 全栈生成需要 ModelScope 凭据及有效的 Vercel Sandbox 鉴权。使用 Vercel CLI 绑定项目并拉取开发环境的 OIDC 凭据。在已经填写本地配置的情况下，可拉到独立文件，再将 `VERCEL_OIDC_TOKEN` 合并到 `.env.local`，避免覆盖已有设置。
 
-复制 .env.example 为 .env.local，填入 MODELSCOPE_API_KEY，再重启服务。MODELSCOPE_MODEL 默认 deepseek-ai/DeepSeek-V4.1-Flash-1017。模型接收需求、当前 HTML 与业务字段结构。API 按滚动 24 小时限制全站和匿名会话生成次数，失败调用也占用额度。默认分别为 300 与 30。生成使用 ModelScope 的默认输出额度，模型截断时以更简洁的生成指令自动重试一次。
+~~~sh
+vercel link
+vercel env pull .env.sandbox.local --environment=development
+~~~
 
-## Supabase 与部署
+| 变量 | 用途 |
+| --- | --- |
+| `MODELSCOPE_API_KEY` | ModelScope 服务端凭据 |
+| `MODELSCOPE_MODEL` | 可选的 ModelScope 模型 ID |
+| `DATABASE_URL` | Supabase 的 PostgreSQL 连接串，Vercel 部署必填 |
+| `VERCEL_OIDC_TOKEN` | 本地联调用的短期凭据，Vercel 部署时由平台提供 |
+| `DAILY_LIMIT` / `SESSION_LIMIT` | 滚动 24 小时全站和匿名会话的生成次数上限，默认 300 / 30 |
 
-1. 在新的 Supabase 数据库运行 schema.sql。四张表启用 RLS；浏览器通过 Next.js 调用，服务端使用有表访问权限的数据库连接。
-2. 设置 DATABASE_URL 为该数据库带 TLS 的 PostgreSQL 连接字符串。部署到 Vercel 时可使用 Supabase 的事务连接池。
-3. 将本目录作为 Next.js 项目根目录，配置 DATABASE_URL、MODELSCOPE_API_KEY 和可选的模型及额度变量。构建命令为 npm run build。一次生成含重试共用 100 秒超时，请保证托管环境支持对应请求时长。
-4. 用全新浏览器会话测试公网入口。项目通过随机 HttpOnly cookie 绑定，数据库只存令牌摘要。清除 cookie 后无法找回原项目。
+## 部署
 
-## 验收
+1. 新 Supabase 数据库执行 [schema.sql](schema.sql)。已有部署按顺序应用 [数据库迁移](migrations)，以补齐发布快照、React 工程和预览字段。
+2. 在 Vercel 导入项目，配置 `DATABASE_URL` 与 `MODELSCOPE_API_KEY`。数据库连接使用 TLS，可选 Supabase 的事务连接池。
+3. 确认项目已启用 OIDC 和 Sandbox，然后部署。生产构建命令为 `npm run build`。
+4. 从新的浏览器会话验证创建、候选修改、采用、历史恢复、公开访问和工程导出。
 
-1. 首页填入待办示例，生成首版，添加三条待办后刷新。
-2. 输入“给任务增加优先级，高优先级排在前面”。删除一条，放弃，检查三条记录均恢复。
-3. 再生成候选，调高第三项优先级，采用并刷新，检查第三项排在最前。
-4. 两个标签页同时修改同一项目，应只有一个活动候选。在另一匿名会话打开项目 URL，应提示项目不存在。
+## 验收记录
 
-运行 npm test 验证数据库隔离、并发创建、采用、放弃、失败释放和迟到结果；运行 npm run build 检查生产构建。
+- **公网候选与恢复**。计数器首版保存 1，候选继承 1，采用后保留 2。恢复首版并启动沙箱后，页面与计数回到旧版的 1。
+- **工程独立运行**。公网下载的 ZIP 已在空目录解压、安装依赖、通过 Vite 构建，并验证导出的 Node.js 页面与 API。
+- **公开发布与隔离**。两位访客在独立浏览器会话操作同一链接，各自的计数隔离，刷新保留本人的数据，作者版本数据仍保持原值。
+- **沙箱续启**。在生产作品页模拟临近到期，验证页面会重新请求运行环境并切换到新预览。
 
-## 实现边界
+~~~sh
+npm test
+npm run build
+~~~
 
-单文件 HTML 在 sandbox iframe 中运行，默认禁止外部脚本、资源和数据请求。宿主负责存储与错误反馈。沙箱仍共享浏览器计算资源。每个数据键最大 32 KiB，每版最多 32 个键，适用于小型单页工具。只有同一个匿名会话可以继续编辑，首版聚焦单用户、单候选流程。
-
-## 发布作品
-
-在 Studio 采用版本后点击「发布」，再点击「复制公开链接」。发布会复制当前应用和当时的数据，任何持链接者都能试用。访客修改保存在自己的浏览器中。后续编辑在点击「重新发布」后更新到同一个链接，新一轮试用从新快照开始。已有数据库升级时运行 migrations/001-publications.sql。
-
-## React 全栈预览
-
-启用模型服务后，工作台的「创建应用」入口通过 ModelScope 生成 React/Vite 页面和 Node.js 后端，使用 Vercel Sandbox 构建前端并启动后端。Vercel 部署通过项目 OIDC 认证。本地联调需拉取有效的开发 OIDC，并使用 Node.js 22.19 或以上版本。升级已有数据库时，在运行新版本前应用 migrations/002-react-projects.sql。
-
-生成的源码随版本保存在数据库，可恢复已采用的版本，并下载含 package.json 的 ZIP。沙箱预览会话持续 10 分钟，可按需重启。生成后端在沙箱内写入的状态随会话结束而清除。已有 HTML 应用仍可使用原来的预览、存储和发布功能。
-
-React 项目也可在 Studio 点击「发布」。访客打开固定链接后点击「启动预览」，共享该发布版本的临时后端。升级已有数据库时需应用 migrations/003-react-publications.sql。
-
-### React 业务存储
-
-React 页面可调用 `await window.AtomsStore.get(key)` 和 `await window.AtomsStore.set(key, value)`。键最大 80 字符，值为 JSON，单值最大 32 KiB。缺失键返回 null。应等待写入成功后更新保存状态。
-
-Studio 通过宿主桥接将数据保存到 Supabase 的版本数据表。生成候选时复制数据，采用时切换副本，恢复历史时复制所选版本的数据。公开预览把业务数据保存在各访客自己的浏览器中，按公开链接隔离。公开后端计算服务共享，生成的业务 API 应保持无状态。导出的工程直接打开时使用当前浏览器的本地存储。
+自动化测试覆盖数据库版本恢复、候选并发、会话隔离和过期结果拒绝。浏览器验收覆盖生成项目与沙箱运行。
